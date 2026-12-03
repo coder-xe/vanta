@@ -1,0 +1,48 @@
+[workspace]
+members = [".", "macros", "examples/full_app"]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+description = "A modular dependency injection and Axum web runtime for Rust."
+license = "MIT"
+
+[workspace.dependencies]
+axum = "0.8.9"
+futures-core = "0.3.34"
+proc-macro2 = "1"
+quote = "1"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+syn = { version = "2", features = ["full", "extra-traits"] }
+tokio = { version = "1.54.1", features = ["full"] }
+tower = { version = "0.5.3", features = ["util"] }
+vanta-macros = { path = "macros", version = "0.1.0" }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = "warn"
+
+[package]
+name = "vanta"
+version.workspace = true
+edition.workspace = true
+description.workspace = true
+license.workspace = true
+
+[dependencies]
+axum.workspace = true
+futures-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+vanta-macros.workspace = true
+
+[dev-dependencies]
+tower.workspace = true
+
+[lints]
+workspace = true
