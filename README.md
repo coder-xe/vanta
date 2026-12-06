@@ -504,6 +504,15 @@ Run the example app:
 cargo run --example users_api
 ```
 
+## Benchmark
+
+Measured against `examples/full_app` (`vanta-full-app:latest`, release build) running in a 2-core Docker container (`--cpus="2"`) on `GET /api` with `50` concurrent connections over `10s` (see [BENCHMARK.md](BENCHMARK.md) for details):
+
+| Tool | Mode | Throughput | Total Requests | Avg | p50 | p95 | p99 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `oha` | HTTP keep-alive | `19,998.13 req/s` | `200,003` (`100%` 200 OK) | `2.50 ms` | `2.32 ms` | `4.41 ms` | `6.08 ms` |
+| Python `urllib` | New TCP per req | `2,473.9 req/s` | `24,784` (`0` errors) | `20.02 ms` | `19.56 ms` | `23.37 ms` | `27.49 ms` |
+
 ## Status
 
 Vanta is currently in **Beta** (`0.1.0-beta`). It is being actively developed for modular server applications with Axum as the HTTP foundation. APIs may still change between minor releases before `1.0.0`; evaluate the current implementation and your project's operational requirements before adopting it for production.
