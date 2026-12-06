@@ -26,15 +26,68 @@ pub struct OpenApiInfo {
     pub description: Option<String>,
 }
 
-/// A single OpenAPI operation entry.
+/// OpenAPI parameter entry (`path`, `query`, or `header`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OpenApiParameter {
+    /// Parameter name.
+    pub name: String,
+    /// Parameter location (`"path"`, `"query"`, or `"header"`).
+    #[serde(rename = "in")]
+    pub location: String,
+    /// Whether the parameter is required.
+    pub required: bool,
+    /// Optional description.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+/// OpenAPI request body entry.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OpenApiRequestBody {
+    /// Whether the request body is required.
+    pub required: bool,
+    /// Optional description.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+/// OpenAPI response entry.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OpenApiResponse {
+    /// Response description.
+    pub description: String,
+}
+
+/// A single OpenAPI operation entry.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct OpenApiOperation {
     /// Optional summary.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub summary: Option<String>,
+    /// Optional description.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// Optional operation ID.
+    #[serde(rename = "operationId", skip_serializing_if = "Option::is_none")]
+    pub operation_id: Option<String>,
+    /// Whether the operation is deprecated.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub deprecated: Option<bool>,
     /// Operation tags.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<String>,
+    /// Operation parameters.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub parameters: Vec<OpenApiParameter>,
+    /// Optional request body.
+    #[serde(rename = "requestBody", skip_serializing_if = "Option::is_none")]
+    pub request_body: Option<OpenApiRequestBody>,
+    /// Operation responses keyed by HTTP status code.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub responses: BTreeMap<String, OpenApiResponse>,
+    /// Security requirements.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub security: Vec<BTreeMap<String, Vec<String>>>,
 }
 
 /// OpenAPI 3.1 document representation.
@@ -127,6 +180,14 @@ impl OpenApiService {
                 if reg.name.ends_with("OpenApiController") {
                     continue;
                 }
+                if reg
+                    .metadata
+                    .get("swagger_exclude")
+                    .and_then(|v| v.as_bool())
+                    == Some(true)
+                {
+                    continue;
+                }
                 let Some(wrapper) = module.get_controller(&reg.type_id) else {
                     continue;
                 };
@@ -134,14 +195,42 @@ impl OpenApiService {
                     continue;
                 };
                 let routes = (reg.build_routes)(instance);
-                let tag = reg
+                let default_tag = reg
                     .name
                     .rsplit("::")
                     .next()
                     .unwrap_or(reg.name)
                     .to_string();
+                let ctrl_tags: Vec<String> = reg
+                    .metadata
+                    .get("swagger_tags")
+                    .and_then(|v| v.as_array())
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(|v| v.as_str().map(String::from))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let ctrl_security: Vec<String> = reg
+                    .metadata
+                    .get("swagger_security")
+                    .and_then(|v| v.as_array())
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(|v| v.as_str().map(String::from))
+                            .collect()
+                    })
+                    .unwrap_or_default();
 
                 for route in routes {
+                    if route
+                        .metadata
+                        .get("swagger_exclude")
+                        .and_then(|v| v.as_bool())
+                        == Some(true)
+                    {
+                        continue;
+                    }
                     let (_, axum_path) = RoutePathFactory::build(
                         "",
                         &[],
@@ -158,12 +247,124 @@ impl OpenApiService {
                         RouteMethod::Patch => "patch",
                         RouteMethod::Delete => "delete",
                     };
+
+                    let mut tags = ctrl_tags.clone();
+                    if let Some(route_tags) = route
+                        .metadata
+                        .get("swagger_tags")
+                        .and_then(|v| v.as_array())
+                    {
+                        for t in route_tags.iter().filter_map(|v| v.as_str()) {
+                            if !tags.iter().any(|existing| existing == t) {
+                                tags.push(t.to_string());
+                            }
+                        }
+                    }
+                    if tags.is_empty() {
+                        tags.push(default_tag.clone());
+                    }
+
+                    let op_meta = route.metadata.get("swagger_operation");
+                    let summary = op_meta
+                        .and_then(|m| m.get("summary"))
+                        .and_then(|v| v.as_str())
+                        .map(String::from)
+                        .or_else(|| Some(route.handler_name.to_string()));
+                    let description = op_meta
+                        .and_then(|m| m.get("description"))
+                        .and_then(|v| v.as_str())
+                        .map(String::from);
+                    let operation_id = op_meta
+                        .and_then(|m| m.get("operationId"))
+                        .and_then(|v| v.as_str())
+                        .map(String::from);
+                    let deprecated = op_meta
+                        .and_then(|m| m.get("deprecated"))
+                        .and_then(|v| v.as_bool());
+
+                    let parameters = route
+                        .metadata
+                        .get("swagger_parameters")
+                        .and_then(|v| v.as_array())
+                        .map(|arr| {
+                            arr.iter()
+                                .filter_map(|p| {
+                                    Some(OpenApiParameter {
+                                        name: p.get("name")?.as_str()?.to_string(),
+                                        location: p.get("in")?.as_str()?.to_string(),
+                                        required: p.get("required")?.as_bool()?,
+                                        description: p
+                                            .get("description")
+                                            .and_then(|d| d.as_str())
+                                            .map(String::from),
+                                    })
+                                })
+                                .collect()
+                        })
+                        .unwrap_or_default();
+
+                    let request_body = route.metadata.get("swagger_body").and_then(|b| {
+                        Some(OpenApiRequestBody {
+                            required: b.get("required")?.as_bool()?,
+                            description: b
+                                .get("description")
+                                .and_then(|d| d.as_str())
+                                .map(String::from),
+                        })
+                    });
+
+                    let mut responses = BTreeMap::new();
+                    if let Some(arr) = route
+                        .metadata
+                        .get("swagger_responses")
+                        .and_then(|v| v.as_array())
+                    {
+                        for r in arr {
+                            if let (Some(status), Some(desc)) = (
+                                r.get("status").and_then(|v| v.as_str()),
+                                r.get("description").and_then(|v| v.as_str()),
+                            ) {
+                                responses.insert(
+                                    status.to_string(),
+                                    OpenApiResponse {
+                                        description: desc.to_string(),
+                                    },
+                                );
+                            }
+                        }
+                    }
+
+                    let mut security = Vec::new();
+                    for scheme in &ctrl_security {
+                        let mut req = BTreeMap::new();
+                        req.insert(scheme.clone(), Vec::new());
+                        security.push(req);
+                    }
+                    if let Some(arr) = route
+                        .metadata
+                        .get("swagger_security")
+                        .and_then(|v| v.as_array())
+                    {
+                        for scheme in arr.iter().filter_map(|v| v.as_str()) {
+                            let mut req = BTreeMap::new();
+                            req.insert(scheme.to_string(), Vec::new());
+                            security.push(req);
+                        }
+                    }
+
                     doc.add_operation(
                         axum_path,
                         method,
                         OpenApiOperation {
-                            summary: Some(route.handler_name.to_string()),
-                            tags: vec![tag.clone()],
+                            summary,
+                            description,
+                            operation_id,
+                            deprecated,
+                            tags,
+                            parameters,
+                            request_body,
+                            responses,
+                            security,
                         },
                     );
                 }

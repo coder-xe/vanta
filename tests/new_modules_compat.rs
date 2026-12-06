@@ -153,6 +153,7 @@ async fn all_new_modules_boot_and_work_together() {
         OpenApiOperation {
             summary: Some("Health check".into()),
             tags: vec!["system".into()],
+            ..Default::default()
         },
     );
     assert!(doc.to_json().unwrap().contains("/health"));

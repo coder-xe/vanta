@@ -12,6 +12,7 @@ use super::entity::Cat;
 use super::service::CatsService;
 
 #[controller("/cats")]
+#[api_tags("cats")]
 #[use_guard_providers(RolesGuard)]
 #[use_filters(HttpExceptionFilter)]
 pub struct CatsController {
@@ -21,6 +22,8 @@ pub struct CatsController {
 #[routes]
 impl CatsController {
     #[get("/")]
+    #[api_operation(summary = "List all cats", description = "Returns all cats currently stored.")]
+    #[api_response(status = 200, description = "List of cats")]
     async fn find_all(&self) -> Json<Vec<Cat>> {
         Json(self.cats_service.find_all().await)
     }
@@ -34,6 +37,10 @@ impl CatsController {
     }
 
     #[get("/:id")]
+    #[api_operation(summary = "Get a cat by ID")]
+    #[api_param(name = "id", description = "Numeric cat ID", required = true)]
+    #[api_response(status = 200, description = "The matching cat")]
+    #[api_response(status = 404, description = "Cat not found")]
     #[use_pipes(ParseIntPipe)]
     async fn find_one(&self, #[param("id")] id: u64) -> Result<Json<Cat>, HttpException> {
         self.cats_service
@@ -44,6 +51,9 @@ impl CatsController {
     }
 
     #[post("/")]
+    #[api_operation(summary = "Create a cat")]
+    #[api_body(description = "Cat creation payload", required = true)]
+    #[api_response(status = 201, description = "Cat created")]
     #[use_pipes(ValidationPipe::new().for_dto::<CreateCatDto>().whitelist(["name", "age", "breed", "owner_email", "tags", "collar"]).forbid_non_whitelisted())]
     async fn create(
         &self,

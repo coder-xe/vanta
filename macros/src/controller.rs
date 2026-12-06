@@ -46,6 +46,7 @@ pub fn expand_controller_struct(
     let ctrl_version = take_version_attr(&mut item.attrs)?;
     let ctrl_meta = take_metadata_attrs(&mut item.attrs)?;
     let ctrl_enhancers = EnhancerSet::take_from_attrs(&mut item.attrs)?;
+    let ctrl_swagger = crate::swagger::SwaggerMeta::take_from_attrs(&mut item.attrs)?;
 
     let derive_input = DeriveInput {
         attrs: item.attrs.clone(),
@@ -82,6 +83,9 @@ pub fn expand_controller_struct(
     let meta_inserts = ctrl_meta.iter().map(|(k, v)| {
         quote!(map.insert(::std::string::String::from(#k), ::vanta::serde_json::json!(#v));)
     });
+    let swagger_inserts = ctrl_swagger.to_entries().into_iter().map(|(k, v)| {
+        quote!(map.insert(::std::string::String::from(#k), #v);)
+    });
     let enhancer_helpers = ctrl_enhancers.to_struct_helper_fns();
 
     Ok(quote! {
@@ -101,6 +105,7 @@ pub fn expand_controller_struct(
             pub fn __vanta_metadata() -> ::vanta::core::MetadataMap {
                 let mut map = ::vanta::core::MetadataMap::new();
                 #(#meta_inserts)*
+                #(#swagger_inserts)*
                 map
             }
 
@@ -173,6 +178,7 @@ pub fn expand_controller(attr_args: TokenStream, mut item: ItemImpl) -> syn::Res
     let ctrl_version = take_version_attr(&mut item.attrs)?;
     let ctrl_meta = take_metadata_attrs(&mut item.attrs)?;
     let ctrl_enhancers = EnhancerSet::take_from_attrs(&mut item.attrs)?;
+    let ctrl_swagger = crate::swagger::SwaggerMeta::take_from_attrs(&mut item.attrs)?;
 
     let mut route_builders = Vec::new();
     for impl_item in &mut item.items {
@@ -241,6 +247,7 @@ fn process_route_method(method: &mut ImplItemFn) -> syn::Result<Option<TokenStre
     let route_version = take_version_attr(&mut method.attrs)?;
     let route_meta = take_metadata_attrs(&mut method.attrs)?;
     let route_enhancers = EnhancerSet::take_from_attrs(&mut method.attrs)?;
+    let route_swagger = crate::swagger::SwaggerMeta::take_from_attrs(&mut method.attrs)?;
 
     let (non_consuming_extractions, consuming_stmt, call_args, body_ty) =
         build_param_extractions(&mut method.sig.inputs)?;
@@ -258,6 +265,10 @@ fn process_route_method(method: &mut ImplItemFn) -> syn::Result<Option<TokenStre
     let meta_calls = route_meta
         .into_iter()
         .map(|(k, v)| quote!(.with_metadata(#k, ::vanta::serde_json::json!(#v))));
+    let swagger_calls = route_swagger
+        .to_entries()
+        .into_iter()
+        .map(|(k, v)| quote!(.with_metadata(#k, #v)));
     let enhancer_calls = route_enhancers.to_route_builder_calls();
     let body_schema_call = body_ty.map(|ty| {
         quote! {
@@ -287,6 +298,7 @@ fn process_route_method(method: &mut ImplItemFn) -> syn::Result<Option<TokenStre
             )
             #version_call
             #(#meta_calls)*
+            #(#swagger_calls)*
             #body_schema_call
             #enhancer_calls
         }

@@ -8,6 +8,7 @@ mod injectable;
 mod module;
 mod resilience;
 mod seaorm;
+mod swagger;
 mod validate;
 
 use proc_macro::TokenStream;

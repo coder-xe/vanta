@@ -7,7 +7,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let settings = app.context().get::<AppSettings>().await?;
     let cfg = settings.load()?;
-    let addr = format!("127.0.0.1:{}", cfg.port);
+    let host = std::env::var("APP_HOST").unwrap_or_else(|_| "127.0.0.1".to_string());
+    let addr = format!("{host}:{}", cfg.port);
 
     let graph = app.inspect_graph();
     println!(
