@@ -5,7 +5,7 @@
 
   <p>
     <img src="https://img.shields.io/badge/status-beta-8b3dff?style=flat-square" alt="Status: Beta" />
-    <img src="https://img.shields.io/badge/rust-2024-4a3aff?style=flat-square" alt="Rust 2024" />
+    <img src="https://img.shields.io/badge/rust-2026-4a3aff?style=flat-square" alt="Rust 2026" />
     <img src="https://img.shields.io/badge/license-MIT-6c2bff?style=flat-square" alt="License: MIT" />
   </p>
 
